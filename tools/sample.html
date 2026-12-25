@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>한판 샘플</title>
+<style>
+  body { margin: 0; padding: 24px; font: 18px -apple-system, sans-serif; background: #f4e7cf; color: #2b2118; }
+  canvas { width: 100%; max-width: 340px; display: block; margin: 16px 0; border-radius: 12px; }
+  button { font: inherit; padding: 12px 20px; border: 0; border-radius: 10px; background: #2b2118; color: #fff; }
+</style>
+</head>
+<body>
+<h1>샘플 페이지</h1>
+<canvas id="c" width="680" height="680"></canvas>
+<button id="b">눌러 보세요</button>
+<p>방문 <span id="n"></span>번째 · 프레임 <span id="f">0</span></p>
+<script>
+  const g = document.getElementById('c').getContext('2d');
+  g.fillStyle = '#dcab63'; g.fillRect(0, 0, 680, 680);
+  for (let i = 0; i < 9; i++) { const p = 40 + i * 75; g.moveTo(p, 40); g.lineTo(p, 640); g.moveTo(40, p); g.lineTo(640, p); }
+  g.stroke();
+  for (let i = 2; i < 7; i++) { g.beginPath(); g.arc(40 + i * 75, 40 + i * 75, 34, 0, 7); g.fillStyle = i % 2 ? '#fff' : '#111'; g.fill(); }
+  document.getElementById('b').addEventListener('click', (e) => { e.target.textContent = '눌렸어요!'; });
+  const n = Number(localStorage.getItem('n') || 0) + 1;
+  localStorage.setItem('n', n);
+  document.getElementById('n').textContent = n;
+  let frames = 0;
+  (function tick() { document.getElementById('f').textContent = ++frames; requestAnimationFrame(tick); })();
+  console.log('sample ready, visit', n);
+</script>
+</body>
+</html>
