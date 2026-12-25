@@ -25,7 +25,7 @@
     R.peerName = function () { return (R.peer && R.peer.name) || '친구'; };
     R.snapshot = function () {
       return { code: R.code, role: R.role, gid: R.gid, t: R.t, rev: R.rev, host: R.host, hostColor: R.hostColor,
-        cfg: R.match ? R.match.cfg : null, actions: R.match ? R.match.actions.slice() : [], saved: Date.now() };
+        cfg: R.match ? R.match.cfg : null, actions: R.match ? R.match.actions.slice() : [], dead: R.dead, deadRev: R.deadRev, saved: Date.now() };
     };
     function payload() {
       return { gid: R.gid, t: R.t, rev: R.rev, host: R.host, hostColor: R.hostColor, cfg: R.match.cfg, actions: R.match.actions };
@@ -62,7 +62,7 @@
     function hello(force) {
       var now = Date.now(); if (!force && now - lastHello < 1500) return;
       lastHello = now; var k = key();
-      send('hello', { gid: R.gid, t: k.t, rev: k.rev, n: k.n, role: R.role }, false);
+      send('hello', { gid: R.gid, t: k.t, rev: k.rev, n: k.n, role: R.role, dr: R.deadRev, ag: R.agree.me }, false);
     }
     R.wake = function () { if (net) { net.wake(true); hello(true); } };
 
@@ -138,6 +138,14 @@
         }
         if (R.gid && (!d.gid || cmp(mine, k) > 0)) { send('state', payload()); }
         else if (d.gid && (!R.gid || cmp(mine, k) < 0 || d.gid !== R.gid)) hello(false);
+        else if (R.match && d.gid === R.gid && R.match.phase() === 'scoring') {
+          /* 판은 같다. 집 세는 중이면 죽은 돌 표시도 맞춘다(나갔다 온 쪽은 번호가 작다) */
+          var dr = d.dr | 0;
+          if (dr < R.deadRev || (dr === R.deadRev && R.me === R.host && dr > 0 && (d.ag | 0) !== dr && R.agree.peer !== dr)) send('dead', { gid: R.gid, dr: R.deadRev, list: R.dead });
+          else if (dr > R.deadRev) hello(false);
+          else if ((d.ag | 0) === R.deadRev && dr > 0 && R.agree.peer !== dr) { R.agree.peer = dr; checkDone(); emit('dead'); }
+          if (dr < R.deadRev && R.agree.me === R.deadRev) send('agree', { gid: R.gid, dr: R.deadRev });
+        }
         return;
       }
       if (m.type === 'state') {
@@ -180,9 +188,10 @@
       }
       if (m.type === 'dead') {
         if (R.match.phase() !== 'scoring' || !Array.isArray(d.list) || d.list.length > 400) return;
-        if ((d.dr | 0) <= R.deadRev && R.me === R.host) return;
-        R.deadRev = Math.max(R.deadRev, d.dr | 0);
-        R.dead = d.list.filter(function (p) { return Array.isArray(p) && p.length === 2; }).map(function (p) { return [p[0] | 0, p[1] | 0]; });
+        var ndr = d.dr | 0, nlist = d.list.filter(function (p) { return Array.isArray(p) && p.length === 2; }).map(function (p) { return [p[0] | 0, p[1] | 0]; });
+        if (ndr < R.deadRev || (ndr === R.deadRev && R.me === R.host)) return;
+        if (ndr === R.deadRev && JSON.stringify(nlist) === JSON.stringify(R.dead)) return;   // 같은 표시를 다시 받은 것: 동의를 지우지 않는다
+        R.deadRev = ndr; R.dead = nlist;
         R.agree = { me: -1, peer: -1 }; emit('dead'); return;
       }
       if (m.type === 'agree') { R.agree.peer = d.dr | 0; checkDone(); emit('dead'); return; }
@@ -202,7 +211,9 @@
     }
 
     /* 지난번에 두던 판을 되살린다 */
-    if (sv && sv.gid && sv.cfg) adopt({ gid: sv.gid, t: sv.t, rev: sv.rev, host: sv.host, hostColor: sv.hostColor, cfg: sv.cfg, actions: sv.actions || [] }, 'restore');
+    if (sv && sv.gid && sv.cfg && adopt({ gid: sv.gid, t: sv.t, rev: sv.rev, host: sv.host, hostColor: sv.hostColor, cfg: sv.cfg, actions: sv.actions || [] }, 'restore')) {
+      if (R.match.phase() === 'scoring' && Array.isArray(sv.dead)) { R.dead = sv.dead.slice(0, 400); R.deadRev = sv.deadRev | 0; }
+    }
 
     net = HP.Net.join({
       code: R.code, clientId: R.me, name: o.profile.name || '',

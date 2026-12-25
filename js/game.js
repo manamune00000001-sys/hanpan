@@ -571,7 +571,7 @@
       };
       on.again = function () { if (!closed && lastResult && room.match && room.match.over) showResult(); };
       on.emote = function (k) { var t = EMOTES[parseInt(k, 10)]; if (t && !closed) { bubble('top', t); HP.Sound.play('emote'); } };
-      on.dead = function () { if (!closed) refresh(); };
+      on.dead = function () { if (!closed) { refresh(); save(); } };
       on.needStart = function () { if (!closed && !room.gid && spec.cfg) room.start(spec.cfg, spec.hostColor || 0); };
       joinT = setTimeout(function () { waitedLong = true; if (!closed) refreshBanner(); }, 12000);
     }

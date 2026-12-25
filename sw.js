@@ -1,5 +1,5 @@
 // 한판 service worker. On every release: bump VERSION and keep PRECACHE in sync with the files on disk.
-const VERSION = 'hp-2';
+const VERSION = 'hp-3';
 const PRECACHE = [
   'index.html',
   'style.css',
