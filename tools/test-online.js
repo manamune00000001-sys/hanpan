@@ -183,6 +183,29 @@ try {
       r1.ok && r2.ok && settled && J([A.room.match.over, A.room.match.winner, A.room.match.reason]) === J(want) && J([B.room.match.over, B.room.match.winner, B.room.match.reason]) === J(want) && len(A) === n0 + 1,
       `기대 양쪽 ${n0 + 1}수·over·승자 ${want[1]}·resign / 실제 방장 ${len(A)}수 over=${A.room.match.over} 승자 ${A.room.match.winner} ${A.room.match.reason} rev ${A.room.rev} · 손님 ${len(B)}수 over=${B.room.match.over} 승자 ${B.room.match.winner} ${B.room.match.reason} rev ${B.room.rev}`);
   }
+
+  /* 10b. 바둑 계가 단계에서 한쪽이 나갔다 다시 들어와도 죽은 돌·동의가 맞춰져 끝난다(양쪽 방향) */
+  for (const who of ['손님', '방장']) {
+    const old = A.room.gid;
+    A.room.start({ game: 'go', size: 9, komi: 6.5, handicap: 0, timer: 0 }, 1);
+    need(await until(() => B.room.gid === A.room.gid && A.room.gid !== old, 15000), '바둑 판을 못 받음');
+    need(await moves(`10b ${who} 재접속: 계가 단계까지`, [
+      [A, B, P(2, 0)], [B, A, P(6, 8)], [A, B, P(2, 1)], [B, A, P(6, 7)], [A, B, P(0, 2)], [B, A, P(8, 6)], [A, B, P(1, 2)], [B, A, P(7, 6)],
+      [A, B, P(8, 8)], [B, A, { t: 'pass' }], [A, B, { t: 'pass' }]]), '수가 안 맞음');
+    need(await until(() => A.room.deadRev >= 1 && B.room.deadRev === A.room.deadRev, 10000), '어림한 죽은 돌이 안 옴');
+    B.room.setDead([[8, 8]]);
+    need(await until(() => A.room.deadRev === B.room.deadRev && J(A.room.dead) === J([[8, 8]]), 10000), '고친 죽은 돌이 안 감');
+    await sleep(1500);                                               // 받은 표시(ack)까지 간 뒤에 나간다
+    if (who === '손님') { const snap = JSON.parse(J(B.room.snapshot())); B.room.close(); await sleep(1000); B = open('guest', code, pb, snap); }
+    else { const snap = JSON.parse(J(A.room.snapshot())); A.room.close(); await sleep(1000); A = open('host', code, pa, snap); }
+    need(await until(() => A.room.peerOnline() && B.room.peerOnline(), 25000), '다시 못 만남');
+    const same = await until(() => A.room.deadRev === B.room.deadRev && J(A.room.dead) === J([[8, 8]]) && J(B.room.dead) === J([[8, 8]]), 15000);
+    check(`10b ${who}이 다시 들어오면 죽은 돌 표시가 양쪽 같다`, same, `방장 dr ${A.room.deadRev} ${J(A.room.dead)} · 손님 dr ${B.room.deadRev} ${J(B.room.dead)}`);
+    A.room.agreeScore(); B.room.agreeScore();
+    const over = await until(() => A.room.match.over && B.room.match.over, 12000);
+    check(`10b ${who} 재접속 뒤 둘 다 동의하면 끝난다(같은 집 수)`, over && J(A.room.match.score.total) === J({ 1: 4, 2: 11.5 }) && J(B.room.match.score.total) === J({ 1: 4, 2: 11.5 }) && synced(A, B),
+      `방장 ${A.room.match.phase()} 동의 ${J(A.room.agree)} dr ${A.room.deadRev} · 손님 ${B.room.match.phase()} 동의 ${J(B.room.agree)} dr ${B.room.deadRev}`);
+  }
 } catch (e) {
   if (e instanceof Stop) check('멈춤: ' + e.message + ' — 뒤 단계는 건너뜀', false);
   else { check('시험이 죽음', false, String(e && e.stack || e)); }
